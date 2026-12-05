@@ -37,9 +37,15 @@ def _spec(key, label, group, **kwargs):
 
 
 SPECS = [
-    _spec("rotation_limit", "Limit obrotu", "geometry", minimum=-15, maximum=15, step=.1, targets=("plate",), unit="°"),
-    _spec("translate_limit", "Limit przesunięcia", "geometry", maximum=.03, step=.001, targets=("plate",)),
-    _spec("scale_limit", "Limit zmiany skali", "geometry", maximum=.08, step=.001, targets=("plate",)),
+    _spec("rotation_limit", "Limit obrotu", "geometry", minimum=-15, maximum=15, step=.1, targets=("char",), unit="°"),
+    _spec("translate_limit", "Limit przesunięcia", "geometry", maximum=.03, step=.001, targets=("char",)),
+    _spec("scale_limit", "Limit zmiany skali", "geometry", maximum=.08, step=.001, targets=("char",)),
+    _spec("geometry_scale", "Skala wycinka", "geometry", minimum=.2, maximum=2., step=.01, targets=("char",)),
+    _spec("perspective_horizontal", "Perspektywa pozioma", "geometry", minimum=-.4, maximum=.4, step=.01, targets=("char",)),
+    _spec("perspective_vertical", "Perspektywa pionowa", "geometry", minimum=-.4, maximum=.4, step=.01, targets=("char",)),
+    _spec("detail_scale", "Zachowane szczegóły MZ", "geometry", minimum=.2, maximum=1., step=.01, targets=("char",)),
+    _spec("geometry_translate_x", "Przesunięcie poziome", "geometry", minimum=-.3,maximum=.3,step=.01,targets=("char",)),
+    _spec("geometry_translate_y", "Przesunięcie pionowe", "geometry", minimum=-.3,maximum=.3,step=.01,targets=("char",)),
     _spec("brightness_limit", "Jasność", "color", maximum=.25),
     _spec("contrast_limit", "Kontrast", "color", maximum=.25),
     _spec("saturation_limit", "Nasycenie", "color", maximum=3),
@@ -88,15 +94,15 @@ SPECS = [
 for _index in (1, 2, 3):
     _prefix = "traffic_headlight" if _index == 1 else f"traffic_headlight_{_index}"
     _power = f"{_prefix}_strength"
-    SPECS.append(_spec(_power, f"Reflektor R{_index} · moc", "illumination", targets=("char",), requires=(_power,), advanced=True))
+    SPECS.append(_spec(_power, f"Reflektor R{_index} · moc", "illumination", requires=(_power,), advanced=True))
     for _axis in ("x", "y", "z"):
         SPECS.append(_spec(f"{_prefix}_source_world_{_axis}", f"R{_index} · położenie {_axis.upper()}", "illumination",
                            minimum=0 if _axis == "z" else -5, maximum=8 if _axis == "z" else 5,
-                           targets=("char",), requires=(_power,), advanced=True))
+                           requires=(_power,), advanced=True))
     SPECS.append(_spec(f"traffic_headlight_{_index}_cone", f"R{_index} · stożek światła", "illumination",
-                       minimum=.02, maximum=2.5, targets=("char",), requires=(_power,), advanced=True))
+                       minimum=.02, maximum=2.5, requires=(_power,), advanced=True))
     SPECS.append(_spec(f"traffic_headlight_{_index}_source_radius", f"R{_index} · promień źródła", "illumination",
-                       maximum=2.5, targets=("char",), requires=(_power,), advanced=True))
+                       maximum=2.5, requires=(_power,), advanced=True))
 SPEC_BY_KEY = {spec.key: spec for spec in SPECS}
 
 
