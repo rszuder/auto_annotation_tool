@@ -1188,6 +1188,35 @@ def _build_training_cockpit_summary(self, *, ready: bool | None = None) -> dict:
         "cards": cards,
     }
 
+def dataset_composition_summary(host, root):
+    """Presentation only; the native preflight still owns source qualification."""
+    paths=[Path(root)/name for name in ('train_composition.json','augmentation_manifest.json','metadata_manifest.json')]
+    stamp=tuple((str(p),p.stat().st_mtime_ns,p.stat().st_size) for p in paths if p.is_file())
+    cached=getattr(host,'_training_composition_cache',None)
+    if cached and cached[0]==stamp:return cached[1]
+    text='Brak zapisu składu w metadanych tego wariantu.'
+    try:
+        if paths[0].is_file():
+            data=json.loads(paths[0].read_text('utf-8-sig'));c=data['counts']
+            kind='Tylko syntetyki' if data['policy']=='synthetic_only' else 'Oryginały i syntetyki'
+            text=f"{kind} — oryginały {c['originals_in_train']}, syntetyki {c['generated']}"
+            if data.get('warnings'):text+='\n'+' '.join(data['warnings'])
+        elif paths[1].is_file():
+            data=json.loads(paths[1].read_text('utf-8-sig'));c=data.get('stats',{})
+            if 'train_before' in c and 'generated' in c:
+                text=f"Oryginały i syntetyki — oryginały {c['train_before']}, syntetyki {c['generated']}"
+        elif paths[2].is_file():
+            data=json.loads(paths[2].read_text('utf-8-sig'));reference=data.get('external_reference') or {}
+            count=reference.get('counts_by_split',{}).get('train')
+            if (data.get('augmentation_mode')=='source_only' and data.get('generated_images')==0
+                    and reference.get('annotation_acceptance')=='accepted_external_reference' and count is not None):
+                text=f"Oryginały — {int(count)} obrazów train, bez syntetyków. Referencja dostawcy."
+    except (OSError,ValueError,TypeError,KeyError):
+        text='Nie można odczytać zapisu składu train. Sprawdź manifest wariantu.'
+    host._training_composition_cache=(stamp,text)
+    return text
+
+
 def _refresh_training_cockpit(self, *, ready: bool | None = None):
     shell = getattr(self, "train_cockpit_shell", None)
     cards = list(getattr(self, "_train_cockpit_cards", []) or [])

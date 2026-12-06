@@ -1548,10 +1548,10 @@ def _open_ready_plate_dataset_browser(self, *, browse_only=False):
         models_text = ", ".join(row.get("models") or []) or "-"
         base_text = row.get("base_dataset") or "-"
         detail_var.set(
-            f"ID historyczne: {snapshots} | ID UI: {ui_id}\\n"
-            f"Split: train {row['train']} | val {row['val']} | test {row['test']} | razem {row['total']}\\n"
-            f"Runy: {runs_text} | modele startowe: {models_text}\\n"
-            f"Źródło bazowe: {base_text}\\n"
+            f"ID historyczne: {snapshots} | ID UI: {ui_id}\n"
+            f"Split: train {row['train']} | val {row['val']} | test {row['test']} | razem {row['total']}\n"
+            f"Runy: {runs_text} | modele startowe: {models_text}\n"
+            f"Źródło bazowe: {base_text}\n"
             f"Ścieżka: {row['display_path']}"
         )
 
@@ -1626,7 +1626,7 @@ def _open_ready_plate_dataset_browser(self, *, browse_only=False):
         except Exception as exc:
             messagebox.showerror(
                 "Podgląd datasetu",
-                f"Nie udało się otworzyć podglądu:\\n{exc}",
+                f"Nie udało się otworzyć podglądu:\n{exc}",
                 parent=dialog,
             )
 
@@ -1643,7 +1643,7 @@ def _open_ready_plate_dataset_browser(self, *, browse_only=False):
         except Exception as exc:
             messagebox.showerror(
                 "Folder datasetu",
-                f"Nie udało się otworzyć folderu:\\n{exc}",
+                f"Nie udało się otworzyć folderu:\n{exc}",
                 parent=dialog,
             )
 
@@ -1738,12 +1738,6 @@ def _resolve_ready_plate_dataset_source(self) -> dict:
 
     selected_root = root
     selected_counts = dict(self._get_dataset_split_image_counts(root) or {})
-    from ..training.train_composition import resolve_base_dataset
-    try:
-        root = resolve_base_dataset(root, verify=False)
-    except (OSError, ValueError) as exc:
-        result['message'] = str(exc)
-        return result
     counts = dict(self._get_dataset_split_image_counts(root) or {})
     train_count = int(counts.get("train", 0) or 0)
     val_count = int(counts.get("val", 0) or 0)
@@ -1767,7 +1761,7 @@ def _resolve_ready_plate_dataset_source(self) -> dict:
                  if selected_root != root else "Gotowy split YOLO Pose: ")
                 +
                 f"train={train_count} | val={val_count} | test={test_count}. "
-                "PZ1 zachowa ten podział; syntetyki trafią wyłącznie do train."
+                "Bez nowych syntetyków przejdziesz do treningu dokładnie tego wariantu."
             ),
         }
     )
@@ -2018,7 +2012,7 @@ def _refresh_dataset_creator_cta_state(self):
         profile = self._get_step4_augmentation_profile("plate")
         requested_extra = max(0, int(getattr(profile, "extra_count", 0) or 0))
         only_synthetic = profile.train_composition == "synthetic_only"
-        enabled = bool(info.get("ok")) and not busy and not (only_synthetic and requested_extra == 0)
+        enabled = bool(info.get("ok")) and not busy
         try:
             btn.configure(
                 state=(tk.NORMAL if enabled else tk.DISABLED),
@@ -2127,7 +2121,8 @@ def _resolve_dataset_split_inputs(self) -> dict:
     # Split the recorded original pool, never derivatives of an existing train.
     from ..training.train_composition import read_json, resolve_base_dataset
     source_root = Path(validation.source.dataset_dir)
-    if read_json(source_root/'augmentation_manifest.json').get('generated_files'):
+    has_generated = bool(read_json(source_root/'augmentation_manifest.json').get('generated_files'))
+    if has_generated and _step4_profile_requests_augmentation(self._get_step4_augmentation_profile('char')):
         try:
             base = resolve_base_dataset(source_root, verify=False)
             detail = f"Wskaż materiał źródłowy: {base}."
@@ -2144,6 +2139,8 @@ def _resolve_dataset_split_inputs(self) -> dict:
             "training_source": validation.source,
         }
     )
+    result['prepared_split']=(source_root/'images/train').is_dir() and (source_root/'images/val').is_dir()
+    result['has_generated']=has_generated
     from ..project_cache import PROJECT_CACHE
     source_root=Path(result['src'])
     if source_root.is_file():source_root=source_root.parent
@@ -2157,6 +2154,8 @@ def _resolve_dataset_split_inputs(self) -> dict:
     classification_text=f"{reviewed}/{len(classification.get('population_sha256',[]))} opisanych" if classification else 'nie zapisano'
     result['message']=(f"Materiał: {count} wycinków · {character_text}. "
                        f"Klasyfikacja fotografii: {classification_text} · zapisane grupy scen: {len(groups)}.")
+    if result['prepared_split']:
+        result['message']+=' Zapisany podział zostanie zachowany; bez nowych syntetyków przejdziesz do treningu tego wariantu.'
     return result
 
 def _refresh_dataset_split_cta_state(self):
@@ -2165,6 +2164,19 @@ def _refresh_dataset_split_cta_state(self):
         return
 
     info = self._resolve_dataset_split_inputs()
+    # Existing splits are read unchanged. Do not display unused ratio sliders
+    # as if they could overwrite the selected dataset's protected val/test.
+    ratios = getattr(self, 'split_ratios_frame', None)
+    notice = getattr(self, 'split_ratios_notice', None)
+    if ratios is not None and notice is not None:
+        prepared = bool(info.get('ok') and info.get('prepared_split'))
+        for child in ratios.winfo_children():
+            if child is not notice:
+                child.grid_remove() if prepared else child.grid()
+        notice.grid(row=0 if prepared else 4)
+        notice.configure(text=('Zachowuję zapisany podział. Rzeczywiste liczebności są w podsumowaniu powyżej.'
+            if prepared else 'Podział zostanie zapisany w tworzonym wariancie datasetu.'))
+        ratios.configure(text=' 2. Zapisany podział train / val / test ' if prepared else ' 2. Podział wariantu train / val / test ')
     try:
         busy = bool(self._step4_has_active_operation())
     except Exception:
@@ -2172,11 +2184,12 @@ def _refresh_dataset_split_cta_state(self):
 
     enabled = bool(info.get("ok")) and not busy
     profile = self._get_step4_augmentation_profile('char')
-    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0:
+    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0 and not info.get('prepared_split'):
         enabled = False
         info['message'] = 'Tylko syntetyki: podaj liczbę większą od zera. Train nie może być pusty.'
     try:
-        btn.configure(state=(tk.NORMAL if enabled else tk.DISABLED))
+        btn.configure(state=(tk.NORMAL if enabled else tk.DISABLED),
+            text='Użyj gotowego splitu' if info.get('prepared_split') and not _step4_profile_requests_augmentation(profile) else 'Przygotuj wariant do treningu')
     except Exception:
         pass
 
@@ -4215,7 +4228,11 @@ def _create_step4_augmented_dataset_variant(
     source_inventory = []
     if profile.extra_count > 0:
         try:
-            source_dir = resolve_base_dataset(source_dir)
+            base_source = resolve_base_dataset(source_dir)
+            if base_source.resolve() != source_dir.resolve():
+                return dict(ok=False, dataset_path=str(source_dir), augmented=False,
+                    message=f"Wybrano wariant z syntetykami. Aby utworzyć nową serię, wskaż jego bazę: {base_source}. Gotowy wariant można otworzyć w treningu bez nowej produkcji.")
+            source_dir = base_source
             source_inventory = split_inventory(source_dir)
         except (OSError, ValueError) as exc:
             return dict(ok=False, dataset_path=str(source_dir), augmented=False, message=str(exc))
@@ -4936,9 +4953,6 @@ def _handle_step4_dataset_failure_result(
 
 def _create_dataset_thread(self):
     profile = self._get_step4_augmentation_profile('plate')
-    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0:
-        self._handle_step4_dataset_failure_result(message='Tylko syntetyki: podaj liczbę większą od zera.', target='plate')
-        return
     try:
         ready_mode = (
             not bool(resolve_work_context(self).project)
@@ -4949,6 +4963,10 @@ def _create_dataset_thread(self):
         ready_mode = False
     if ready_mode:
         return _create_ready_plate_dataset_variant_thread(self)
+
+    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0:
+        self._handle_step4_dataset_failure_result(message='Tylko syntetyki: podaj liczbę większą od zera.', target='plate')
+        return
 
     source_info = self._resolve_dataset_creator_inputs()
     if not bool(source_info.get("ok")):
@@ -5221,11 +5239,35 @@ def _create_dataset_thread(self):
 
     threading.Thread(target=worker, daemon=True).start()
 
+def _use_existing_char_split(self, source, profile):
+    if not self._begin_step4_operation('z4.dataset.split','Z4: użycie gotowego splitu znaków'):
+        return
+    self.dataset_split_is_running=True
+    def worker():
+        try:
+            if _step4_profile_requests_augmentation(profile):
+                result=self._create_step4_augmented_dataset_variant(source_dataset_path=source,target='char',
+                    profile=profile,progress_var_name='split_progress_var',status_attr_name='split_status')
+                if not result.get('ok',True):raise ValueError(result.get('message'))
+            else:
+                result=dict(dataset_path=str(source),counts=self._get_dataset_split_image_counts(source),
+                    message='Wybrano gotowy split znaków. Obrazy, etykiety i podział pozostają bez zmian.',reused_existing=True)
+            def finish():
+                self.split_out_var.set(result['dataset_path'])
+                self._handle_step4_dataset_success_result(dataset_path=result['dataset_path'],message=result['message'],
+                    target='char',counts=result.get('counts'),result_meta=result)
+            self._ui(finish)
+        except Exception as exc:
+            self._ui(lambda message=str(exc):self._handle_step4_dataset_failure_result(message=message,target='char',critical=False))
+        finally:
+            self.dataset_split_is_running=False
+            self._end_step4_operation('z4.dataset.split')
+            self._ui(self._refresh_dataset_split_cta_state)
+    threading.Thread(target=worker,daemon=True).start()
+
+
 def _split_dataset_thread(self):
     profile = self._get_step4_augmentation_profile('char')
-    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0:
-        self._handle_step4_dataset_failure_result(message='Tylko syntetyki: podaj liczbę większą od zera.', target='char')
-        return
     source_info = self._resolve_dataset_split_inputs()
     if not bool(source_info.get("ok")):
         self._refresh_dataset_split_cta_state()
@@ -5242,6 +5284,14 @@ def _split_dataset_thread(self):
         pass
 
     src = Path(source_info["src"])
+
+    # A selected prepared split is an input, not a request to reshuffle holdouts.
+    if (src/'data.yaml').is_file() and (src/'images/train').is_dir() and (src/'images/val').is_dir():
+        _use_existing_char_split(self, src, profile)
+        return
+    if profile.train_composition == 'synthetic_only' and profile.extra_count <= 0:
+        self._handle_step4_dataset_failure_result(message='Tylko syntetyki: podaj liczbę większą od zera.', target='char')
+        return
 
     import datetime
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")

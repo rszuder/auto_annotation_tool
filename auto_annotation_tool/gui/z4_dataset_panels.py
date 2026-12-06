@@ -856,6 +856,8 @@ def _build_creator_ui(self):
         state="readonly",
     )
     self.creator_ready_dataset_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
+    from .path_entry import bind_path_entry
+    bind_path_entry(self.creator_ready_dataset_entry,self.creator_ready_dataset_var)
     self.btn_pick_creator_ready_dataset = ttk.Button(
         self.creator_ready_dataset_row,
         text="Przeglądaj datasety",
@@ -1111,6 +1113,8 @@ def _build_splitter_ui(self):
     self.split_src_var = tk.StringVar()
     self.split_src_entry = ttk.Entry(row1, textvariable=self.split_src_var)
     self.split_src_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
+    from .path_entry import bind_path_entry
+    bind_path_entry(self.split_src_entry,self.split_src_var)
     self.btn_pick_split_src = ttk.Button(
         row1,
         text="Wybierz katalog",
@@ -1520,6 +1524,11 @@ def _build_splitter_ui(self):
     ttk.Label(ratios, text="liczony automatycznie").grid(row=2, column=1, sticky=tk.W, padx=5)
     self.test_lbl = ttk.Label(ratios, text="Test: 10%"); self.test_lbl.grid(row=2, column=2, sticky=tk.W)
     ratios.columnconfigure(1, weight=1)
+    self.split_ratios_notice = ttk.Label(
+        ratios, text="Podział zostanie zapisany w tworzonym wariancie datasetu.",
+        justify=tk.LEFT, wraplength=700,
+    )
+    self.split_ratios_notice.grid(row=4, column=0, columnspan=4, sticky=tk.W, pady=(1, 0))
 
     self._build_step4_augmentation_controls(f, target="char")
 

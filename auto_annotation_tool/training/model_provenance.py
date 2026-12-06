@@ -317,6 +317,8 @@ def build_dataset_training_provenance(
             "source_raw_benchmark": dict(
                 semantic_manifest.get("source_raw_benchmark") or {}
             ),
+            **({"source_external_reference": semantic_manifest["source_external_reference"]}
+               if semantic_manifest.get("source_external_reference") else {}),
             "source_gt_contract_fingerprint_sha256": str(
                 semantic_manifest.get(
                     "source_gt_contract_fingerprint_sha256"
@@ -1338,6 +1340,8 @@ def _dataset_semantic_manifest_summary(root: Path) -> dict[str, Any]:
 
         return {
             "source_manifest_name": name,
+            **({"source_external_reference": dict(payload["external_reference"])}
+               if isinstance(payload.get("external_reference"), Mapping) else {}),
             "source_sample_provenance_schema": provenance_schema,
             "source_sample_provenance_counts": (
                 {
@@ -1396,6 +1400,12 @@ def _dataset_augmentation_summary(root: Path, manifests: list[dict[str, Any]]) -
             payload = json.loads(path.read_text(encoding="utf-8-sig"))
         except Exception:
             continue
+        external = payload.get('external_reference') if isinstance(payload, dict) else None
+        if isinstance(external, Mapping):
+            class_counts = external.get('class_counts') or {}
+            result['source_objects'] = sum(int(value) for split in class_counts.values()
+                                           if isinstance(split, Mapping) for value in split.values())
+            result['source_images'] = len(payload.get('items') or [])
         for key in ("source_images", "base_images", "input_images"):
             value = _find_first_int(payload, key)
             if value:

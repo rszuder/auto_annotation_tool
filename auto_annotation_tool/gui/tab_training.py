@@ -946,7 +946,6 @@ class TrainingTab:
     def _build_training_dataset_quality_summary(self) -> dict:
         target = self._get_selected_training_target()
         normalized_target = CONFIG.normalize_task_target(target)
-        thresholds = self._get_training_dataset_quality_thresholds(target)
         dataset_yaml = self._resolve_training_dataset_yaml_path()
         if dataset_yaml is None:
             return {
@@ -955,9 +954,7 @@ class TrainingTab:
                 "tone": "muted",
                 "status": "Wybierz wariant",
                 "rows": [
-                    ("Status", "Nie wybrano aktywnego wariantu splitu."),
-                    ("Co zrobić", "Wybierz wariant z listy albo wróć do PZ1 i utwórz nowy split."),
-                    ("Po wyborze", "Pokażemy liczebność train / val / test oraz ocenę próbki."),
+                    ("Wybór", "Wybierz wariant przygotowany w PZ1."),
                 ],
             }
 
@@ -975,65 +972,14 @@ class TrainingTab:
         train_images = int(profile.get("train_images", 0) or 0)
         val_images = int(profile.get("val_images", 0) or 0)
         test_images = int(profile.get("test_images", 0) or 0)
-        total_images = int(profile.get("total_images", 0) or 0)
         total_objects = int(profile.get("total_objects", 0) or 0)
-        created_at = str(profile.get("created_at") or "").strip()
-
-        min_ready = (
-            total_images >= int(thresholds["min_images"])
-            and train_images >= int(thresholds["min_train"])
-            and val_images >= int(thresholds["min_val"])
-            and total_objects >= int(thresholds["min_objects"])
-        )
-        recommended_ready = (
-            total_images >= int(thresholds["recommended_images"])
-            and train_images >= int(thresholds["recommended_train"])
-            and val_images >= int(thresholds["recommended_val"])
-            and total_objects >= int(thresholds["recommended_objects"])
-        )
-
-        if normalized_target == "plate":
-            quality_info = CONFIG.describe_yolo_pose_dataset_quality(total_objects)
-        else:
-            quality_info = CONFIG.describe_yolo_char_dataset_quality(
-                perfect_plates=total_images,
-                char_boxes=total_objects,
-            )
-        quality_label = str(quality_info.get("label", "SŁABY") or "SŁABY").strip()
-        if recommended_ready:
-            tone = "success"
-            status = f"{quality_label}. Materiał wygląda sensownie do treningu."
-            next_step = "Możesz rozpocząć trening albo wrócić do PZ1, jeśli chcesz przygotować inny wariant."
-        elif min_ready:
-            tone = "warning"
-            status = f"{quality_label}. Wystarczy do testowego startu, ale warto powiększyć zbiór."
-            next_step = "Trening jest możliwy, jednak lepszy efekt da większa próbka lub augmentacja."
-        else:
-            tone = "danger"
-            status = f"{quality_label}. Dataset jest za mały na sensowny trening."
-            next_step = "Wróć do PZ1 i przygotuj większy wariant albo zwiększ pulę danych."
-
-        if normalized_target == "plate":
-            sample_text = f"{total_images} obrazów wejściowych"
-            object_row = ("Tablice w anotacjach", f"{total_objects} tablic")
-        else:
-            sample_text = f"{total_images} wyodrębnionych tablic"
-            object_row = ("Boxy znaków", f"{total_objects} boxów znaków")
-
+        composition = z4_training_metrics.dataset_composition_summary(self, dataset_yaml.parent)
         rows = [
-            ("Próbka", f"{sample_text} | {object_row[1]}"),
-            ("Split", f"train {train_images} | val {val_images} | test {test_images}"),
-            ("Utworzono", created_at or "-"),
-            ("Ocena", status),
-            ("Sugestia", next_step),
+            ("Materiał", ("MT — fotografie, " if normalized_target == "plate" else "MZ — wycinki tablic, ") + f"{total_objects} anotacji"),
+            ("Podział", f"train {train_images} | val {val_images} | test {test_images}"),
+            ("Skład train", composition),
         ]
-        return {
-            "visible": True,
-            "title": "Podsumowanie materiału",
-            "tone": tone,
-            "status": status,
-            "rows": rows,
-        }
+        return dict(visible=True, title="Materiał do treningu", tone="muted", status="Wybrano materiał", rows=rows)
 
     def _get_preferred_models_dir(self, target: str | None = None) -> Path:
         normalized_target = CONFIG.normalize_task_target(target or self._get_selected_training_target())

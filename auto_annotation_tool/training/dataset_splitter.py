@@ -36,7 +36,8 @@ class DatasetSplitter:
                       source_dir: Path,
                       output_dir: Path,
                       ratios: Dict[str, float],
-                      progress_callback: Optional[Callable[[int, int, str], None]] = None
+                      progress_callback: Optional[Callable[[int, int, str], None]] = None,
+                      *, allow_new_experiment_split: bool = False
                       ) -> Tuple[bool, str, Dict]:
         """
         Dzieli dataset według podanych proporcji.
@@ -58,10 +59,23 @@ class DatasetSplitter:
         source_dir = Path(source_dir)
         output_dir = Path(output_dir)
 
+        augmentation_path=source_dir/'augmentation_manifest.json'
+        if augmentation_path.is_file():
+            try:generated=json.loads(augmentation_path.read_text(encoding='utf-8-sig')).get('generated_files')
+            except (OSError,ValueError,TypeError) as exc:return False,f'Nie można sprawdzić pochodzenia wariantu: {exc}',{}
+            if generated:
+                return False,'Ten wariant zawiera już syntetyki. Użyj go bezpośrednio w treningu albo świadomie wybierz jego oryginalną bazę do nowego eksperymentu.',{}
+
+        prepared=(source_dir/'data.yaml').is_file() and (source_dir/'images/train').is_dir() and (source_dir/'images/val').is_dir()
+        if prepared and not allow_new_experiment_split:
+            return False, 'Ten dataset ma już zapisany podział. Użyj gotowego splitu; zmiana podziału wymaga osobnego eksperymentu na uprawnionej puli.', {}
+
         manifest_path = source_dir / "metadata_manifest.json"
         if manifest_path.is_file():
             try:
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+                if prepared and manifest.get('split_frozen') and manifest.get('external_reference'):
+                    return False, 'Zewnętrzna baza zawiera zamrożony podział i chroniony test. Nie można dzielić jej ponownie.', {}
                 if manifest.get("dataset_type") == "char_yolo_detect":
                     augmentation=source_dir/'augmentation_manifest.json'
                     if augmentation.is_file() and json.loads(augmentation.read_text(encoding='utf-8-sig')).get('generated_files'):
